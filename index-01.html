@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Juego Web</title>
+<style>
+    body { margin:0; overflow:hidden; background:black; }
+    canvas { display:block; }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let WIDTH = canvas.width;
+let HEIGHT = canvas.height;
+
+// IMÁGENES
+const background = new Image();
+background.src = "fondo_amor.jpg";
+
+const playerImg = new Image();
+playerImg.src = "messi.png";
+
+const bulletImg = new Image();
+bulletImg.src = "corazon.png";
+
+const enemyImg = new Image();
+enemyImg.src = "antonella.png";
+
+// VARIABLES
+let bullets = [];
+let enemies = [];
+let particles = [];
+
+let score = 0;
+let lives = 3;
+let enemySpeed = HEIGHT * 0.006;
+
+let gameStarted = false;
+let gameOver = false;
+let win = false;
+
+let playerX = WIDTH / 2;
+let playerY = HEIGHT - HEIGHT * 0.18;
+let dragging = false;
+let shootTimer = 0;
+
+// EVENTOS TÁCTILES
+canvas.addEventListener("touchstart", () => {
+    if (!gameStarted) gameStarted = true;
+    else if (gameOver) resetGame();
+    dragging = true;
+});
+
+canvas.addEventListener("touchmove", (e) => {
+    let touch = e.touches[0];
+    playerX = touch.clientX;
+});
+
+canvas.addEventListener("touchend", () => {
+    dragging = false;
+});
+
+// PARTÍCULAS
+function createExplosion(x, y) {
+    for (let i = 0; i < 15; i++) {
+        particles.push({
+            x: x,
+            y: y,
+            dx: (Math.random() - 0.5) * 6,
+            dy: (Math.random() - 0.5) * 6,
+            life: 30
+        });
+    }
+}
+
+function resetGame() {
+    bullets = [];
+    enemies = [];
+    particles = [];
+    score = 0;
+    lives = 3;
+    enemySpeed = HEIGHT * 0.006;
+    gameOver = false;
+    win = false;
+    playerX = WIDTH / 2;
+}
+
+function update() {
+
+    if (!gameStarted || gameOver) return;
+
+    // SPAWN ENEMIGOS
+    if (Math.random() < 0.025) {
+        enemies.push({
+            x: Math.random() * (WIDTH - 80),
+            y: -80,
+            w: 80,
+            h: 80
+        });
+    }
+
+    // DISPARO MÁS LENTO
+    if (dragging) {
+        shootTimer++;
+        if (shootTimer > 20) {
+            bullets.push({
+                x: playerX - 20,
+                y: playerY - 40,
+                w: 40,
+                h: 40
+            });
+            shootTimer = 0;
+        }
+    }
+
+    // MOVER BALAS
+    bullets.forEach((b, i) => {
+        b.y -= HEIGHT * 0.02;
+        if (b.y < -50) bullets.splice(i, 1);
+    });
+
+    // MOVER ENEMIGOS
+    enemies.forEach((e, i) => {
+        e.y += enemySpeed;
+        if (e.y > HEIGHT) {
+            enemies.splice(i, 1);
+            lives--;
+        }
+    });
+
+    // COLISIONES (1 punto)
+    bullets.forEach((b, bi) => {
+        enemies.forEach((e, ei) => {
+            if (
+                b.x < e.x + e.w &&
+                b.x + b.w > e.x &&
+                b.y < e.y + e.h &&
+                b.y + b.h > e.y
+            ) {
+                createExplosion(e.x + e.w/2, e.y + e.h/2);
+                enemies.splice(ei, 1);
+                bullets.splice(bi, 1);
+                score += 1;
+            }
+        });
+    });
+
+    // PARTÍCULAS
+    particles.forEach((p, i) => {
+        p.x += p.dx;
+        p.y += p.dy;
+        p.life--;
+        if (p.life <= 0) particles.splice(i, 1);
+    });
+
+    enemySpeed = HEIGHT * (0.006 + score * 0.00003);
+
+    if (lives <= 0) gameOver = true;
+    if (score >= 150) {
+        win = true;
+        gameOver = true;
+    }
+}
+
+function draw() {
+
+    ctx.drawImage(background, 0, 0, WIDTH, HEIGHT);
+
+    if (!gameStarted) {
+        ctx.fillStyle = "white";
+        ctx.font = "40px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText("Toca para comenzar", WIDTH/2, HEIGHT/2);
+        return;
+    }
+
+    // JUGADOR
+    ctx.drawImage(playerImg, playerX - WIDTH*0.09, playerY, WIDTH*0.18, WIDTH*0.18);
+
+    // BALAS
+    bullets.forEach(b => {
+        ctx.drawImage(bulletImg, b.x, b.y, b.w, b.h);
+    });
+
+    // ENEMIGOS
+    enemies.forEach(e => {
+        ctx.drawImage(enemyImg, e.x, e.y, e.w, e.h);
+    });
+
+    // PARTÍCULAS
+    particles.forEach(p => {
+        ctx.fillStyle = "rgb(255," + (100 + Math.random()*155) + "," + (100 + Math.random()*155) + ")";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 5, 0, Math.PI*2);
+        ctx.fill();
+    });
+
+    // HUD
+    ctx.fillStyle = "white";
+    ctx.font = "24px Arial";
+    ctx.fillText("Puntos: " + score, 80, 40);
+    ctx.fillText("Vidas: " + lives, 80, 75);
+
+    if (gameOver) {
+        ctx.font = "50px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText(win ? "VICTORIA EPICA" : "GAME OVER", WIDTH/2, HEIGHT/2 - 40);
+        ctx.font = "25px Arial";
+        ctx.fillText("Toca para reiniciar", WIDTH/2, HEIGHT/2 + 40);
+    }
+}
+
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
